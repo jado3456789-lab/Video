@@ -1,0 +1,796 @@
+import React from 'react';
+import { useCurrentFrame, useVideoConfig, interpolate, Easing, AbsoluteFill } from 'remotion';
+
+export const compositionConfig = {
+ id: 'AlphaTeknikReel',
+ durationInSeconds: 10,
+ fps: 30,
+ width: 1080,
+ height: 1920,
+};
+
+const seededRandom = (seed: number): number => {
+ const x = Math.sin(seed * 9999) * 10000;
+ return x - Math.floor(x);
+};
+
+const droplets = Array.from({ length: 18 }, (_, i) => ({
+ x: seededRandom(i * 3 + 1) * 100,
+ y: seededRandom(i * 3 + 2) * 60 + 20,
+ size: seededRandom(i * 3 + 3) * 8 + 3,
+ delay: seededRandom(i * 7) * 15,
+ speed: seededRandom(i * 5 + 4) * 0.5 + 0.5,
+}));
+
+const particles = Array.from({ length: 30 }, (_, i) => ({
+ x: seededRandom(i * 11 + 7) * 100,
+ y: seededRandom(i * 13 + 3) * 100,
+ size: seededRandom(i * 7 + 2) * 3 + 1,
+ opacity: seededRandom(i * 9 + 5) * 0.4 + 0.1,
+ speed: seededRandom(i * 3 + 8) * 0.3 + 0.1,
+}));
+
+const WaterTank: React.FC<{
+ scale?: number;
+ x?: number;
+ y?: number;
+ opacity?: number;
+ label?: string;
+ labelSize?: number;
+}> = ({ scale = 1, x = 50, y = 50, opacity = 1, label, labelSize = 28 }) => (
+ <div style={{
+   position: 'absolute',
+   left: `${x}%`,
+   top: `${y}%`,
+   transform: `translate(-50%, -50%) scale(${scale})`,
+   opacity,
+   display: 'flex',
+   flexDirection: 'column',
+   alignItems: 'center',
+ }}>
+   <svg width="220" height="260" viewBox="0 0 220 260" fill="none">
+     {/* Tank body shadow */}
+     <ellipse cx="112" cy="252" rx="85" ry="12" fill="rgba(0,0,0,0.18)" />
+     {/* Tank body */}
+     <rect x="22" y="70" width="176" height="170" rx="18" fill="url(#tankGrad)" />
+     {/* Tank top dome */}
+     <ellipse cx="110" cy="70" rx="88" ry="22" fill="url(#domeGrad)" />
+     {/* Tank bottom ellipse */}
+     <ellipse cx="110" cy="240" rx="88" ry="20" fill="url(#bottomGrad)" />
+     {/* Highlight stripe */}
+     <rect x="36" y="90" width="18" height="130" rx="9" fill="rgba(255,255,255,0.22)" />
+     {/* Lid */}
+     <rect x="76" y="44" width="68" height="32" rx="12" fill="url(#lidGrad)" />
+     <ellipse cx="110" cy="44" rx="34" ry="10" fill="url(#lidTopGrad)" />
+     {/* Vent hole */}
+     <circle cx="110" cy="44" r="8" fill="#ccd6e0" />
+     <circle cx="110" cy="44" r="4" fill="#aab8c4" />
+     {/* Brand band */}
+     <rect x="22" y="140" width="176" height="52" rx="0" fill="rgba(0,80,160,0.10)" />
+     {/* ALPHA TEKNIK text */}
+     <text x="110" y="160" textAnchor="middle" fontFamily="Arial Black, Arial" fontWeight="900" fontSize="18" fill="#003D7A" letterSpacing="1.5">ALPHA</text>
+     <text x="110" y="182" textAnchor="middle" fontFamily="Arial Black, Arial" fontWeight="900" fontSize="13" fill="#005BBB" letterSpacing="3">TEKNIK</text>
+     {/* Blue accent bar below brand */}
+     <rect x="60" y="187" width="100" height="4" rx="2" fill="#0057B8" opacity="0.7" />
+     {/* Bottom outlet */}
+     <rect x="94" y="234" width="32" height="18" rx="6" fill="#b0bec5" />
+     <rect x="100" y="228" width="20" height="12" rx="4" fill="#90a4ae" />
+     {/* Defs */}
+     <defs>
+       <linearGradient id="tankGrad" x1="22" y1="70" x2="198" y2="240" gradientUnits="userSpaceOnUse">
+         <stop offset="0%" stopColor="#f0f7ff" />
+         <stop offset="40%" stopColor="#ddeeff" />
+         <stop offset="100%" stopColor="#b8d4ee" />
+       </linearGradient>
+       <linearGradient id="domeGrad" x1="22" y1="48" x2="198" y2="92" gradientUnits="userSpaceOnUse">
+         <stop offset="0%" stopColor="#ffffff" />
+         <stop offset="100%" stopColor="#cce0f5" />
+       </linearGradient>
+       <linearGradient id="bottomGrad" x1="22" y1="220" x2="198" y2="260" gradientUnits="userSpaceOnUse">
+         <stop offset="0%" stopColor="#b8d0e8" />
+         <stop offset="100%" stopColor="#8aaec8" />
+       </linearGradient>
+       <linearGradient id="lidGrad" x1="76" y1="44" x2="144" y2="76" gradientUnits="userSpaceOnUse">
+         <stop offset="0%" stopColor="#e0edf8" />
+         <stop offset="100%" stopColor="#b0c8de" />
+       </linearGradient>
+       <linearGradient id="lidTopGrad" x1="76" y1="34" x2="144" y2="54" gradientUnits="userSpaceOnUse">
+         <stop offset="0%" stopColor="#ffffff" />
+         <stop offset="100%" stopColor="#ccdded" />
+       </linearGradient>
+     </defs>
+   </svg>
+   {label && (
+     <div style={{
+       color: '#fff',
+       fontFamily: 'Arial Black, Arial',
+       fontWeight: 900,
+       fontSize: labelSize,
+       marginTop: 4,
+       textShadow: '0 2px 8px rgba(0,0,0,0.4)',
+       letterSpacing: 1,
+     }}>{label}</div>
+   )}
+ </div>
+);
+
+const AlphaTeknikReel: React.FC = () => {
+ const frame = useCurrentFrame();
+ const { fps, durationInFrames } = useVideoConfig();
+ const t = frame / fps;
+
+ // Scene timing (10 seconds total)
+ // Scene 1: 0–3s (hook)
+ // Scene 2: 3–5s (lifestyle)
+ // Scene 3: 5–7s (material)
+ // Scene 4: 7–8.5s (safety)
+ // Scene 5: 8.5–10s (CTA)
+
+ const scene1Progress = interpolate(frame, [0, 15], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
+ const scene1Exit = interpolate(frame, [75, 90], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.in(Easing.cubic) });
+
+ const scene2Enter = interpolate(frame, [85, 105], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
+ const scene2Exit = interpolate(frame, [145, 160], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.in(Easing.cubic) });
+
+ const scene3Enter = interpolate(frame, [155, 175], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
+ const scene3Exit = interpolate(frame, [205, 220], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.in(Easing.cubic) });
+
+ const scene4Enter = interpolate(frame, [215, 230], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
+ const scene4Exit = interpolate(frame, [250, 265], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.in(Easing.cubic) });
+
+ const scene5Enter = interpolate(frame, [255, 275], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
+
+ // Tank rise animation (scene 1)
+ const tankRise = interpolate(frame, [10, 55], [120, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.back(1.2)) });
+ const tankScale = interpolate(frame, [10, 55], [0.5, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
+ const tankOpacity = interpolate(frame, [10, 40], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+
+ // Water shimmer
+ const shimmer = Math.sin(frame * 0.18) * 8;
+ const shimmer2 = Math.cos(frame * 0.11) * 5;
+
+ // Scene 3 rotation
+ const tankRotate = interpolate(frame, [155, 220], [-5, 5], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.sine) });
+
+ // Scene 5 lineup scale
+ const lineupScale = interpolate(frame, [255, 285], [0.7, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.back(1.1)) });
+
+ // Gold pulse for CTA
+ const goldPulse = 1 + Math.sin(frame * 0.25) * 0.04;
+
+ const isScene1 = frame < 90;
+ const isScene2 = frame >= 85 && frame < 160;
+ const isScene3 = frame >= 155 && frame < 225;
+ const isScene4 = frame >= 215 && frame < 270;
+ const isScene5 = frame >= 255;
+
+ return (
+   <AbsoluteFill style={{ backgroundColor: '#0a1628', overflow: 'hidden' }}>
+
+     {/* ==================== SCENE 1: HOOK ==================== */}
+     {isScene1 && (
+       <div style={{ position: 'absolute', inset: 0, opacity: scene1Exit }}>
+         {/* Ocean gradient background */}
+         <div style={{
+           position: 'absolute', inset: 0,
+           background: 'linear-gradient(180deg, #0a2a5e 0%, #0e4a8a 30%, #1a7abf 55%, #4ab8e8 70%, #7dd4f5 80%, #b8eaff 90%, #d4f4ff 100%)',
+         }} />
+         {/* Sun glow */}
+         <div style={{
+           position: 'absolute', top: '8%', left: '50%',
+           transform: 'translate(-50%, 0)',
+           width: 320, height: 320,
+           background: 'radial-gradient(circle, rgba(255,220,100,0.55) 0%, rgba(255,180,50,0.18) 50%, transparent 70%)',
+           borderRadius: '50%',
+         }} />
+         {/* Horizon sun disc */}
+         <div style={{
+           position: 'absolute', top: '14%', left: '50%',
+           transform: 'translate(-50%, 0)',
+           width: 110, height: 110,
+           background: 'radial-gradient(circle, #fff5b0 0%, #ffe44a 60%, #ffb700 100%)',
+           borderRadius: '50%',
+           boxShadow: '0 0 60px 30px rgba(255,210,60,0.4)',
+           opacity: scene1Progress,
+         }} />
+         {/* Water surface */}
+         <div style={{
+           position: 'absolute', top: '68%', left: 0, right: 0, bottom: 0,
+           background: 'linear-gradient(180deg, rgba(74,184,232,0.85) 0%, rgba(30,100,180,0.95) 40%, #0a3060 100%)',
+         }} />
+         {/* Wave layers */}
+         {[0, 1, 2].map(i => (
+           <div key={i} style={{
+             position: 'absolute',
+             top: `${66 + i * 2 + Math.sin(frame * 0.08 + i) * 1.5}%`,
+             left: `${-5 + shimmer * 0.3 * (i % 2 === 0 ? 1 : -1)}%`,
+             width: '110%',
+             height: 28,
+             background: `rgba(255,255,255,${0.12 - i * 0.03})`,
+             borderRadius: '50%',
+             transform: `scaleX(${1 + i * 0.05})`,
+           }} />
+         ))}
+         {/* Water droplets */}
+         {droplets.map((d, i) => {
+           const dropProgress = interpolate(frame, [d.delay + 20, d.delay + 55], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+           return (
+             <div key={i} style={{
+               position: 'absolute',
+               left: `${d.x}%`,
+               top: `${d.y + (1 - dropProgress) * -12}%`,
+               width: d.size,
+               height: d.size * 1.5,
+               borderRadius: '50% 50% 50% 50% / 60% 60% 40% 40%',
+               background: 'rgba(180,230,255,0.75)',
+               opacity: dropProgress * 0.9,
+               boxShadow: '0 0 4px rgba(150,210,255,0.5)',
+             }} />
+           );
+         })}
+         {/* Main Tank hero */}
+         <div style={{
+           position: 'absolute',
+           left: '50%',
+           top: `${48 + tankRise * 0.1}%`,
+           transform: `translate(-50%, -50%) scale(${tankScale * 1.5}) translateY(${tankRise}px)`,
+           opacity: tankOpacity,
+           filter: 'drop-shadow(0 30px 40px rgba(0,40,100,0.5)) drop-shadow(0 0 20px rgba(100,180,255,0.3))',
+         }}>
+           <svg width="220" height="260" viewBox="0 0 220 260" fill="none">
+             <ellipse cx="112" cy="252" rx="85" ry="12" fill="rgba(0,0,0,0.18)" />
+             <rect x="22" y="70" width="176" height="170" rx="18" fill="url(#tankGradHero)" />
+             <ellipse cx="110" cy="70" rx="88" ry="22" fill="url(#domeGradHero)" />
+             <ellipse cx="110" cy="240" rx="88" ry="20" fill="url(#bottomGradHero)" />
+             <rect x="36" y="90" width="18" height="130" rx="9" fill="rgba(255,255,255,0.28)" />
+             <rect x="76" y="44" width="68" height="32" rx="12" fill="url(#lidGradHero)" />
+             <ellipse cx="110" cy="44" rx="34" ry="10" fill="url(#lidTopGradHero)" />
+             <circle cx="110" cy="44" r="8" fill="#ccd6e0" />
+             <circle cx="110" cy="44" r="4" fill="#aab8c4" />
+             <rect x="22" y="140" width="176" height="52" rx="0" fill="rgba(0,80,160,0.12)" />
+             <text x="110" y="160" textAnchor="middle" fontFamily="Arial Black, Arial" fontWeight="900" fontSize="18" fill="#003D7A" letterSpacing="1.5">ALPHA</text>
+             <text x="110" y="182" textAnchor="middle" fontFamily="Arial Black, Arial" fontWeight="900" fontSize="13" fill="#005BBB" letterSpacing="3">TEKNIK</text>
+             <rect x="60" y="187" width="100" height="4" rx="2" fill="#0057B8" opacity="0.7" />
+             <rect x="94" y="234" width="32" height="18" rx="6" fill="#b0bec5" />
+             <rect x="100" y="228" width="20" height="12" rx="4" fill="#90a4ae" />
+             <defs>
+               <linearGradient id="tankGradHero" x1="22" y1="70" x2="198" y2="240" gradientUnits="userSpaceOnUse">
+                 <stop offset="0%" stopColor="#f0f7ff" />
+                 <stop offset="40%" stopColor="#ddeeff" />
+                 <stop offset="100%" stopColor="#b8d4ee" />
+               </linearGradient>
+               <linearGradient id="domeGradHero" x1="22" y1="48" x2="198" y2="92" gradientUnits="userSpaceOnUse">
+                 <stop offset="0%" stopColor="#ffffff" />
+                 <stop offset="100%" stopColor="#cce0f5" />
+               </linearGradient>
+               <linearGradient id="bottomGradHero" x1="22" y1="220" x2="198" y2="260" gradientUnits="userSpaceOnUse">
+                 <stop offset="0%" stopColor="#b8d0e8" />
+                 <stop offset="100%" stopColor="#8aaec8" />
+               </linearGradient>
+               <linearGradient id="lidGradHero" x1="76" y1="44" x2="144" y2="76" gradientUnits="userSpaceOnUse">
+                 <stop offset="0%" stopColor="#e0edf8" />
+                 <stop offset="100%" stopColor="#b0c8de" />
+               </linearGradient>
+               <linearGradient id="lidTopGradHero" x1="76" y1="34" x2="144" y2="54" gradientUnits="userSpaceOnUse">
+                 <stop offset="0%" stopColor="#ffffff" />
+                 <stop offset="100%" stopColor="#ccdded" />
+               </linearGradient>
+             </defs>
+           </svg>
+         </div>
+         {/* Scene 1 text */}
+         <div style={{
+           position: 'absolute', top: '13%', left: '50%',
+           transform: 'translateX(-50%)',
+           opacity: interpolate(frame, [20, 40], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
+           textAlign: 'center', width: '90%',
+         }}>
+           <div style={{
+             color: '#fff',
+             fontFamily: 'Georgia, serif',
+             fontWeight: 700,
+             fontSize: 52,
+             lineHeight: 1.15,
+             textShadow: '0 2px 20px rgba(0,0,0,0.5)',
+             letterSpacing: 1,
+           }}>Reliable Water Storage,<br />Reimagined</div>
+         </div>
+         {/* Arabic subtitle */}
+         <div style={{
+           position: 'absolute', bottom: '18%', left: '50%',
+           transform: 'translateX(-50%)',
+           opacity: interpolate(frame, [30, 55], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
+           textAlign: 'center', width: '88%',
+           background: 'rgba(0,0,0,0.45)',
+           borderRadius: 14,
+           padding: '12px 20px',
+         }}>
+           <div style={{
+             color: '#e8f4ff',
+             fontFamily: 'Arial, sans-serif',
+             fontSize: 32,
+             direction: 'rtl',
+             textShadow: '0 1px 6px rgba(0,0,0,0.6)',
+           }}>حلول موثوقة لتخزين المياه بأسلوب راقٍ</div>
+         </div>
+         {/* Light rays */}
+         {[0, 1, 2, 3].map(i => (
+           <div key={i} style={{
+             position: 'absolute',
+             top: '14%', left: '50%',
+             width: 3,
+             height: '55%',
+             background: `rgba(255,240,180,${0.06 + i * 0.015})`,
+             transform: `rotate(${-25 + i * 16}deg)`,
+             transformOrigin: 'top center',
+             opacity: interpolate(frame, [15, 45], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
+           }} />
+         ))}
+       </div>
+     )}
+
+     {/* ==================== SCENE 2: LIFESTYLE ==================== */}
+     {isScene2 && (
+       <div style={{ position: 'absolute', inset: 0, opacity: Math.min(scene2Enter, scene2Exit) }}>
+         <div style={{
+           position: 'absolute', inset: 0,
+           background: 'linear-gradient(160deg, #f5efe0 0%, #e8dcc8 35%, #c8dce8 70%, #a8c8e0 100%)',
+         }} />
+         {/* Villa silhouette */}
+         <div style={{ position: 'absolute', bottom: '22%', left: 0, right: 0 }}>
+           <svg width="1080" height="400" viewBox="0 0 1080 400">
+             <rect x="100" y="200" width="880" height="220" rx="8" fill="#e8e0d0" />
+             <rect x="160" y="130" width="300" height="90" rx="6" fill="#d8d0c0" />
+             <rect x="620" y="140" width="280" height="80" rx="6" fill="#d8d0c0" />
+             <polygon points="100,200 760,200 760,110 430,110" fill="#ccc8b8" />
+             <polygon points="600,220 900,220 900,120 600,120" fill="#c8c0b0" />
+             {[200, 320, 700, 800].map((x, i) => (
+               <rect key={i} x={x} y={220} width={50} height={80} rx={4} fill="#b8d0e0" opacity="0.8" />
+             ))}
+             <rect x="450" y="280" width="80" height="140" rx="4" fill="#c0b8a8" />
+             <ellipse cx="540" cy="360" rx="120" ry="18" fill="rgba(0,0,0,0.08)" />
+           </svg>
+         </div>
+         {/* Palm trees */}
+         {[15, 78].map((x, i) => (
+           <div key={i} style={{
+             position: 'absolute',
+             left: `${x}%`, bottom: '20%',
+             opacity: 0.7,
+           }}>
+             <svg width="60" height="160" viewBox="0 0 60 160">
+               <rect x="26" y="60" width="8" height="100" rx="4" fill="#8B7355" />
+               {[0, 1, 2, 3].map(j => (
+                 <ellipse key={j} cx={30 + Math.cos(j * 1.57) * 20} cy={60 - Math.sin(j * 1.57) * 10}
+                   rx="22" ry="8"
+                   transform={`rotate(${j * 90}, ${30 + Math.cos(j * 1.57) * 20}, ${60 - Math.sin(j * 1.57) * 10})`}
+                   fill="#5a8a3a" opacity="0.9" />
+               ))}
+             </svg>
+           </div>
+         ))}
+         {/* Landscape greenery */}
+         <div style={{ position: 'absolute', bottom: '18%', left: 0, right: 0, height: 80,
+           background: 'linear-gradient(180deg, #6a9a4a 0%, #4a7a2a 100%)',
+           opacity: 0.6, borderRadius: '40% 40% 0 0' }} />
+         {/* Sky gradient */}
+         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '45%',
+           background: 'linear-gradient(180deg, #87ceeb 0%, #b0d8f0 60%, rgba(245,239,224,0) 100%)',
+           opacity: 0.8 }} />
+         {/* Tank in villa environment */}
+         <div style={{
+           position: 'absolute', left: '62%', top: '55%',
+           transform: `translate(-50%, -50%) scale(${scene2Enter * 0.9 + 0.1})`,
+           filter: 'drop-shadow(0 20px 30px rgba(0,0,0,0.25))',
+         }}>
+           <WaterTank scale={1.1} x={0} y={0} opacity={1} />
+         </div>
+         {/* Scene 2 text */}
+         <div style={{
+           position: 'absolute', top: '11%', left: '50%',
+           transform: 'translateX(-50%)',
+           textAlign: 'center', width: '88%',
+           opacity: scene2Enter,
+         }}>
+           <div style={{
+             color: '#1a3a5c',
+             fontFamily: 'Georgia, serif',
+             fontWeight: 700,
+             fontSize: 58,
+             textShadow: '0 2px 12px rgba(255,255,255,0.8)',
+             lineHeight: 1.2,
+           }}>For Villas,<br />Homes & Farms</div>
+         </div>
+         {/* Arabic subtitle */}
+         <div style={{
+           position: 'absolute', bottom: '16%', left: '50%',
+           transform: 'translateX(-50%)',
+           textAlign: 'center', width: '88%',
+           background: 'rgba(10,20,50,0.5)',
+           borderRadius: 14, padding: '10px 18px',
+           opacity: scene2Enter,
+         }}>
+           <div style={{ color: '#e8f4ff', fontFamily: 'Arial, sans-serif', fontSize: 30, direction: 'rtl' }}>
+             للفلل والمنازل والمزارع
+           </div>
+         </div>
+         {/* Sunlight overlay */}
+         <div style={{
+           position: 'absolute', top: '5%', right: '10%',
+           width: 200, height: 200,
+           background: 'radial-gradient(circle, rgba(255,220,100,0.3) 0%, transparent 70%)',
+           borderRadius: '50%',
+         }} />
+       </div>
+     )}
+
+     {/* ==================== SCENE 3: MATERIAL QUALITY ==================== */}
+     {isScene3 && (
+       <div style={{ position: 'absolute', inset: 0, opacity: Math.min(scene3Enter, scene3Exit) }}>
+         <div style={{
+           position: 'absolute', inset: 0,
+           background: 'linear-gradient(135deg, #0d1b2a 0%, #1a2f4a 40%, #0f2035 100%)',
+         }} />
+         {/* Floating particles */}
+         {particles.map((p, i) => {
+           const drift = (frame * p.speed * 0.3) % 100;
+           return (
+             <div key={i} style={{
+               position: 'absolute',
+               left: `${p.x}%`,
+               top: `${(p.y + drift) % 100}%`,
+               width: p.size,
+               height: p.size,
+               borderRadius: '50%',
+               background: 'rgba(150,200,255,0.6)',
+               opacity: p.opacity,
+             }} />
+           );
+         })}
+         {/* Polyethylene pellets visual */}
+         {Array.from({ length: 16 }, (_, i) => ({
+           x: 8 + (i % 4) * 24,
+           y: 60 + Math.floor(i / 4) * 12,
+           size: 14 + seededRandom(i * 7) * 8,
+         })).map((pellet, i) => (
+           <div key={i} style={{
+             position: 'absolute',
+             left: `${pellet.x}%`,
+             top: `${pellet.y}%`,
+             width: pellet.size,
+             height: pellet.size * 0.7,
+             borderRadius: '50%',
+             background: `rgba(${180 + i * 3}, ${210 + i * 2}, 240, 0.75)`,
+             boxShadow: '0 2px 6px rgba(100,180,255,0.3)',
+             opacity: scene3Enter * 0.85,
+           }} />
+         ))}
+         {/* Tank with rotation */}
+         <div style={{
+           position: 'absolute', left: '50%', top: '48%',
+           transform: `translate(-50%, -50%) rotate(${tankRotate}deg) scale(1.3)`,
+           filter: 'drop-shadow(0 0 30px rgba(0,100,200,0.4)) drop-shadow(0 20px 40px rgba(0,0,0,0.6))',
+           opacity: scene3Enter,
+         }}>
+           <WaterTank scale={1} x={0} y={0} opacity={1} />
+         </div>
+         {/* Material detail close-up ring */}
+         <div style={{
+           position: 'absolute', left: '50%', top: '48%',
+           transform: 'translate(-50%, -50%)',
+           width: 380, height: 380,
+           border: '2px solid rgba(100,180,255,0.2)',
+           borderRadius: '50%',
+           boxShadow: '0 0 40px rgba(0,100,255,0.1) inset',
+           opacity: scene3Enter * 0.7,
+         }} />
+         {/* Certification badge */}
+         <div style={{
+           position: 'absolute', top: '20%', right: '8%',
+           background: 'rgba(0,80,180,0.85)',
+           borderRadius: 16, padding: '14px 18px',
+           border: '2px solid rgba(100,180,255,0.4)',
+           opacity: scene3Enter,
+           textAlign: 'center',
+         }}>
+           <div style={{ color: '#7dd4ff', fontFamily: 'Arial', fontWeight: 700, fontSize: 22 }}>✓ FOOD GRADE</div>
+           <div style={{ color: '#b0d8ff', fontFamily: 'Arial', fontSize: 16, marginTop: 4 }}>CERTIFIED</div>
+         </div>
+         {/* Scene 3 text */}
+         <div style={{
+           position: 'absolute', top: '10%', left: '50%',
+           transform: 'translateX(-50%)',
+           textAlign: 'center', width: '90%',
+           opacity: scene3Enter,
+         }}>
+           <div style={{
+             color: '#ffffff',
+             fontFamily: 'Georgia, serif',
+             fontWeight: 700,
+             fontSize: 52,
+             textShadow: '0 0 30px rgba(100,180,255,0.5)',
+             lineHeight: 1.2,
+           }}>100% Virgin<br />Polyethylene</div>
+           <div style={{
+             color: '#7dd4ff',
+             fontFamily: 'Arial', fontWeight: 400,
+             fontSize: 28, marginTop: 8,
+             letterSpacing: 2,
+           }}>Premium Grade Material</div>
+         </div>
+         {/* Arabic subtitle */}
+         <div style={{
+           position: 'absolute', bottom: '15%', left: '50%',
+           transform: 'translateX(-50%)',
+           textAlign: 'center', width: '88%',
+           background: 'rgba(0,0,0,0.55)',
+           borderRadius: 14, padding: '10px 18px',
+           opacity: scene3Enter,
+         }}>
+           <div style={{ color: '#b8e0ff', fontFamily: 'Arial, sans-serif', fontSize: 30, direction: 'rtl' }}>
+             مصنوع من البولي إيثيلين الخام 100%
+           </div>
+         </div>
+       </div>
+     )}
+
+     {/* ==================== SCENE 4: SAFETY / UAE HEAT ==================== */}
+     {isScene4 && (
+       <div style={{ position: 'absolute', inset: 0, opacity: Math.min(scene4Enter, scene4Exit) }}>
+         <div style={{
+           position: 'absolute', inset: 0,
+           background: 'linear-gradient(160deg, #1a0a00 0%, #3a1a00 30%, #5a2800 55%, #8a4200 75%, #c26000 100%)',
+         }} />
+         {/* Sun heat glow */}
+         <div style={{
+           position: 'absolute', top: '-10%', left: '50%',
+           transform: 'translateX(-50%)',
+           width: 600, height: 600,
+           background: 'radial-gradient(circle, rgba(255,160,0,0.35) 0%, rgba(255,100,0,0.12) 50%, transparent 75%)',
+           borderRadius: '50%',
+         }} />
+         {/* Heat shimmer lines */}
+         {[0, 1, 2, 3, 4].map(i => (
+           <div key={i} style={{
+             position: 'absolute',
+             left: `${15 + i * 17}%`, top: '55%',
+             width: 3,
+             height: `${25 + seededRandom(i * 3) * 20}%`,
+             background: `rgba(255,${140 + i * 20},0,${0.08 + Math.sin(frame * 0.15 + i) * 0.04})`,
+             borderRadius: 3,
+             transform: `skewX(${Math.sin(frame * 0.1 + i) * 3}deg)`,
+           }} />
+         ))}
+         {/* Desert ground */}
+         <div style={{
+           position: 'absolute', bottom: 0, left: 0, right: 0, height: '30%',
+           background: 'linear-gradient(180deg, #c8904a 0%, #a06828 60%, #805020 100%)',
+           borderRadius: '40% 40% 0 0',
+         }} />
+         {/* Tank in desert heat */}
+         <div style={{
+           position: 'absolute', left: '50%', top: '52%',
+           transform: `translate(-50%, -50%) scale(1.25)`,
+           filter: 'drop-shadow(0 25px 35px rgba(0,0,0,0.55)) drop-shadow(0 0 20px rgba(255,150,0,0.2))',
+           opacity: scene4Enter,
+         }}>
+           <WaterTank scale={1} x={0} y={0} opacity={1} />
+         </div>
+         {/* Heat badges */}
+         <div style={{
+           position: 'absolute', top: '18%', left: '6%',
+           opacity: scene4Enter,
+         }}>
+           <div style={{
+             background: 'rgba(200,80,0,0.85)',
+             borderRadius: 14, padding: '12px 16px',
+             border: '2px solid rgba(255,180,60,0.5)',
+             textAlign: 'center', marginBottom: 12,
+           }}>
+             <div style={{ color: '#ffe0a0', fontFamily: 'Arial', fontWeight: 700, fontSize: 20 }}>🌡️ UAE HEAT</div>
+             <div style={{ color: '#ffcc70', fontSize: 15 }}>Resistant</div>
+           </div>
+           <div style={{
+             background: 'rgba(0,100,60,0.85)',
+             borderRadius: 14, padding: '12px 16px',
+             border: '2px solid rgba(80,220,120,0.4)',
+             textAlign: 'center',
+           }}>
+             <div style={{ color: '#a0ffc0', fontFamily: 'Arial', fontWeight: 700, fontSize: 20 }}>✓ FOOD</div>
+             <div style={{ color: '#70e899', fontSize: 15 }}>SAFE</div>
+           </div>
+         </div>
+         {/* Scene 4 text */}
+         <div style={{
+           position: 'absolute', top: '9%', left: '50%',
+           transform: 'translateX(-50%)',
+           textAlign: 'center', width: '90%',
+           opacity: scene4Enter,
+         }}>
+           <div style={{
+             color: '#fff5e0',
+             fontFamily: 'Georgia, serif',
+             fontWeight: 700,
+             fontSize: 50,
+             textShadow: '0 2px 20px rgba(255,100,0,0.4)',
+             lineHeight: 1.2,
+           }}>Food-Grade Certified<br />Built for UAE Heat</div>
+         </div>
+         {/* Arabic subtitle */}
+         <div style={{
+           position: 'absolute', bottom: '14%', left: '50%',
+           transform: 'translateX(-50%)',
+           textAlign: 'center', width: '88%',
+           background: 'rgba(0,0,0,0.55)',
+           borderRadius: 14, padding: '10px 18px',
+           opacity: scene4Enter,
+         }}>
+           <div style={{ color: '#ffd0a0', fontFamily: 'Arial, sans-serif', fontSize: 27, direction: 'rtl', lineHeight: 1.6 }}>
+             معتمد للاستخدام الغذائي
+             <br />مصمم لتحمل حرارة الإمارات
+           </div>
+         </div>
+       </div>
+     )}
+
+     {/* ==================== SCENE 5: CTA ==================== */}
+     {isScene5 && (
+       <div style={{ position: 'absolute', inset: 0, opacity: scene5Enter }}>
+         <div style={{
+           position: 'absolute', inset: 0,
+           background: 'linear-gradient(170deg, #04102a 0%, #071f48 40%, #0a2d60 70%, #0d3878 100%)',
+         }} />
+         {/* Stars */}
+         {particles.slice(0, 20).map((p, i) => (
+           <div key={i} style={{
+             position: 'absolute',
+             left: `${p.x}%`, top: `${p.y * 0.6}%`,
+             width: p.size * 0.8, height: p.size * 0.8,
+             borderRadius: '50%',
+             background: '#ffffff',
+             opacity: p.opacity * (0.5 + Math.sin(frame * 0.2 + i) * 0.3),
+           }} />
+         ))}
+         {/* Gold divider lines */}
+         <div style={{
+           position: 'absolute', top: '22%', left: '50%',
+           transform: 'translateX(-50%)',
+           width: `${interpolate(frame, [260, 285], [0, 70], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })}%`,
+           height: 2,
+           background: 'linear-gradient(90deg, transparent, #c8a840, transparent)',
+         }} />
+         <div style={{
+           position: 'absolute', bottom: '25%', left: '50%',
+           transform: 'translateX(-50%)',
+           width: `${interpolate(frame, [265, 290], [0, 70], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })}%`,
+           height: 2,
+           background: 'linear-gradient(90deg, transparent, #c8a840, transparent)',
+         }} />
+         {/* Tank product hero */}
+         <div style={{
+           position: 'absolute', left: '50%', top: '52%',
+           transform: `translate(-50%, -50%) scale(${lineupScale * 1.3})`,
+           filter: 'drop-shadow(0 30px 50px rgba(0,0,0,0.7)) drop-shadow(0 0 40px rgba(50,120,255,0.3))',
+           opacity: scene5Enter,
+         }}>
+           <WaterTank scale={1} x={0} y={0} opacity={1} />
+         </div>
+         {/* Mini tanks on sides */}
+         {[-1, 1].map(side => (
+           <div key={side} style={{
+             position: 'absolute',
+             left: side === -1 ? '12%' : '88%',
+             top: '56%',
+             transform: `translate(-50%, -50%) scale(0.45)`,
+             opacity: scene5Enter * 0.75,
+             filter: 'drop-shadow(0 10px 20px rgba(0,0,0,0.5))',
+           }}>
+             <WaterTank scale={1} x={0} y={0} opacity={1} />
+           </div>
+         ))}
+         {/* Brand name */}
+         <div style={{
+           position: 'absolute', top: '11%', left: '50%',
+           transform: `translateX(-50%) scale(${goldPulse})`,
+           textAlign: 'center', width: '90%',
+           opacity: scene5Enter,
+         }}>
+           <div style={{
+             color: '#c8a840',
+             fontFamily: 'Georgia, serif',
+             fontWeight: 900,
+             fontSize: 72,
+             letterSpacing: 6,
+             textShadow: '0 0 30px rgba(200,168,64,0.5), 0 2px 12px rgba(0,0,0,0.6)',
+           }}>ALPHA</div>
+           <div style={{
+             color: '#ffffff',
+             fontFamily: 'Arial Black, Arial',
+             fontWeight: 900,
+             fontSize: 36,
+             letterSpacing: 14,
+             marginTop: -8,
+             textShadow: '0 2px 10px rgba(0,0,0,0.5)',
+           }}>TEKNIK</div>
+         </div>
+         {/* Gallons range */}
+         <div style={{
+           position: 'absolute', top: '26%', left: '50%',
+           transform: 'translateX(-50%)',
+           textAlign: 'center',
+           opacity: scene5Enter,
+         }}>
+           <div style={{
+             color: '#a0c8ff',
+             fontFamily: 'Arial', fontSize: 26,
+             letterSpacing: 1,
+             textShadow: '0 1px 6px rgba(0,0,0,0.5)',
+           }}>50 – 5,000 US Gallons</div>
+         </div>
+         {/* CTA */}
+         <div style={{
+           position: 'absolute', bottom: '20%', left: '50%',
+           transform: 'translateX(-50%)',
+           textAlign: 'center', width: '88%',
+           opacity: interpolate(frame, [275, 290], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
+         }}>
+           <div style={{
+             background: 'linear-gradient(135deg, #c8a840 0%, #e8c860 50%, #c8a840 100%)',
+             borderRadius: 50,
+             padding: '18px 40px',
+             marginBottom: 14,
+             boxShadow: '0 4px 25px rgba(200,168,64,0.4)',
+             transform: `scale(${goldPulse})`,
+           }}>
+             <div style={{
+               color: '#1a1000',
+               fontFamily: 'Arial Black, Arial',
+               fontWeight: 900,
+               fontSize: 34,
+               letterSpacing: 2,
+             }}>Visit Our Website</div>
+             <div style={{ color: '#3a2800', fontFamily: 'Arial', fontSize: 22, marginTop: 2 }}>Link in Bio 🔗</div>
+           </div>
+         </div>
+         {/* Arabic subtitle */}
+         <div style={{
+           position: 'absolute', bottom: '11%', left: '50%',
+           transform: 'translateX(-50%)',
+           textAlign: 'center', width: '88%',
+           background: 'rgba(0,0,0,0.5)',
+           borderRadius: 14, padding: '10px 18px',
+           opacity: scene5Enter,
+         }}>
+           <div style={{ color: '#d4c080', fontFamily: 'Arial, sans-serif', fontSize: 27, direction: 'rtl', lineHeight: 1.6 }}>
+             ألفا تكنيك
+             <br />قم بزيارة موقعنا الإلكتروني — الرابط في البايو
+           </div>
+         </div>
+         {/* Premium UAE badge */}
+         <div style={{
+           position: 'absolute', top: '32%', right: '6%',
+           opacity: scene5Enter * 0.9,
+         }}>
+           <div style={{
+             background: 'rgba(10,40,100,0.8)',
+             borderRadius: 12, padding: '10px 14px',
+             border: '1px solid rgba(200,168,64,0.4)',
+             textAlign: 'center',
+           }}>
+             <div style={{ color: '#c8a840', fontFamily: 'Arial', fontWeight: 700, fontSize: 18 }}>🇦🇪 UAE</div>
+             <div style={{ color: '#a0b8d8', fontSize: 13 }}>TRUSTED</div>
+           </div>
+         </div>
+       </div>
+     )}
+
+     {/* ==================== GLOBAL VIGNETTE ==================== */}
+     <div style={{
+       position: 'absolute', inset: 0, pointerEvents: 'none',
+       background: 'radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.4) 100%)',
+     }} />
+   </AbsoluteFill>
+ );
+};
+
+export default AlphaTeknikReel;
